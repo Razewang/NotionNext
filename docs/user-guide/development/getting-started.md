@@ -43,7 +43,7 @@ NotionNext操作手册中，有关于自定义脚本和样式的引入方式；�
 
 ## 自行开发
 
-如果上述的配置方式，不能满足您的需要，例如新增组件、深度定制等等。您可以选择在github上[发起issue](https://github.com/tangly1024/NotionNext/issues/new/choose)，提出改进页面的建议，或者遵循此教程，进行您的开发之旅。
+如果上述的配置方式，不能满足您的需要，例如新增组件、深度定制等等。您可以选择在github上[发起issue](https://github.com/notionnext-org/NotionNext/issues/new/choose)，提出改进页面的建议，或者遵循此教程，进行您的开发之旅。
 
 ::: tip 提示
 可选Codespaces云开发，以及本地开发两种方案。
@@ -105,7 +105,7 @@ github 会临时分配给您一个临时的域名，用于开发调试
 
 Node.js® is a JavaScript runtime built on Chrome's V8 JavaScript engine.
 ::: tip 提示
-建议使用 **Node 20**（与仓库 README、`.nvmrc` 一致，例如 `20.20.0`）；若暂时仍在 18 系，请至少使用 **≥ 18.17.0**（如 18.20.4）。安装后执行 `node -v` 自检。
+建议使用 **Node 22**（与仓库 README、`.nvmrc` 一致）。安装后执行 `node -v` 自检。
 
 个别小版本若遇构建问题，请以 GitHub 仓库 README 与 Issues 的最新说明为准。
       - 安装成功检验

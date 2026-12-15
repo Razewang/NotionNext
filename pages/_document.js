@@ -49,9 +49,6 @@ class MyDocument extends Document {
         <Head>
           <link rel='preconnect' href='https://images.unsplash.com' />
           <link rel='dns-prefetch' href='//images.unsplash.com' />
-          {/* 站点图标：写在 _document 里保证服务端输出，供 Fastmail 等不执行 JS 的抓取方读取 */}
-          <link rel='icon' type='image/png' sizes='512x512' href='/icon-512.png' />
-          <link rel='apple-touch-icon' sizes='180x180' href='/apple-touch-icon.png' />
 
           {/* 预加载字体 */}
           {BLOG.FONT_AWESOME && (

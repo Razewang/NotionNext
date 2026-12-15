@@ -8,106 +8,50 @@ import BLOG from './blog.config'
  * Clerk 身份验证中间件
  */
 export const config = {
-  // 这里设置白名单，防止静态资源被拦截
   matcher: [
     '/((?!.*\\..*|_next|/sign-in|/auth).*)',
     '/',
     '/(api|trpc)(.*)',
-    // WordPress 扫描器经常请求带扩展名的路径；显式纳入 middleware，
-    // 让它们在进入动态 Notion 路由前直接返回 404。
+    // 只有明确的探测路径、未替换的路由占位符需要额外匹配带点的 URL。
     '/wp-admin/:path*',
-    '/:locale/wp-admin/:path*',
-    '/wp-login.php',
-    '/:locale/wp-login.php',
-    '/xmlrpc.php',
-    '/:locale/xmlrpc.php',
-    '/wp-json/:path*',
-    '/:locale/wp-json/:path*',
     '/wp-content/:path*',
-    '/:locale/wp-content/:path*',
     '/wp-includes/:path*',
-    '/:locale/wp-includes/:path*',
-    '/((?!_next|sign-in|auth).*\\.php.*)',
-    // Catch-all 占位符（如 [...slug]）包含点号，不会命中上面的通用 matcher。
-    '/((?!_next|sign-in|auth).*\\[.*\\].*)'
+    '/wp-json/:path*',
+    '/wp-login.php/:path*',
+    '/xmlrpc.php/:path*',
+    '/((?!_next).*(?:\\[|%5[Bb])\\.\\.\\..*)'
   ]
 }
 
-const blockedProbePath = (pathname: string): boolean => {
-  const normalizedPath = String(pathname || '').replace(/\/{2,}/g, '/')
-  return (
-    /\/(?:wp-admin|wp-json|wp-content|wp-includes)(?:\/|$)/i.test(
-      normalizedPath
-    ) ||
-    /\/(?:wp-login|xmlrpc)\.php(?:\/|$)/i.test(normalizedPath) ||
-    /\.php(?:\/|$)/i.test(normalizedPath)
-  )
-}
+// Next 已去掉配置过的语言前缀；不要把 /article/wp-admin 等合法 slug 一起拦掉。
+const wpProbe =
+  /^\/(?:wp-(?:admin|json|content|includes)|wp-login\.php|xmlrpc\.php)(?:\/|$)/i
+const routePlaceholder =
+  /\/\[(?:prefix|slug|page|category|tag|keyword|\.\.\.(?:slug|suffix))\](?:\/|$)/
 
-const containsDynamicRoutePlaceholder = (pathname: string): boolean => {
-  let decodedPathname = pathname
-  try {
-    decodedPathname = decodeURIComponent(pathname)
-  } catch {
-    // 保留原始路径；格式错误的转义字符不应让 middleware 本身抛出异常。
-  }
-
-  return decodedPathname
-    .split('/')
-    .some(segment =>
-      /^(?:\[(?:\.\.\.)?[^\[\]/]+\]|\[\[(?:\.\.\.)?[^\[\]/]+\]\])$/.test(
-        segment
+function rejectProbe(req: NextRequest): NextResponse | null {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return null
+  const { pathname } = req.nextUrl
+  if (!wpProbe.test(pathname)) {
+    if (
+      /^\/(?:api|trpc|dashboard|admin|user|sign-in|sign-up|auth|_next)(?:\/|$)/i.test(
+        pathname
       )
-    )
-}
-
-const notFoundResponse = (): NextResponse =>
-  new NextResponse('Not Found', {
+    ) {
+      return null
+    }
+    // 只展开方括号，不解码斜杠、查询参数或任意编码的 slug。
+    const path = pathname.replace(/%5b/gi, '[').replace(/%5d/gi, ']')
+    if (!routePlaceholder.test(path)) return null
+  }
+  return new NextResponse(req.method === 'HEAD' ? null : 'Not Found', {
     status: 404,
     headers: {
-      'Cache-Control':
-        'public, max-age=60, s-maxage=3600, stale-while-revalidate=86400',
+      'Cache-Control': 'public, max-age=60, s-maxage=3600',
       'Content-Type': 'text/plain; charset=utf-8',
       'X-Robots-Tag': 'noindex'
     }
   })
-
-const shouldHandleHeadInApplication = (pathname: string): boolean => {
-  const normalizedPath = String(pathname || '').replace(/\/{2,}/g, '/')
-  // 同时识别带 locale 前缀的受保护路由，避免绕过 API 或鉴权逻辑。
-  return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:api|trpc|dashboard|admin|user)(?:\/|$)/i.test(
-    normalizedPath
-  )
-}
-
-const getBlockedResponse = (req: NextRequest): NextResponse | null => {
-  const { pathname } = req.nextUrl
-
-  if (blockedProbePath(pathname) || containsDynamicRoutePlaceholder(pathname)) {
-    return notFoundResponse()
-  }
-
-  return null
-}
-
-const isPotentialUuidRedirectPath = (pathname: string): boolean => {
-  const lastPart = getLastPartOfUrl(pathname) as string
-  return checkStrIsNotionId(lastPart)
-}
-
-const getHeadResponse = (req: NextRequest): NextResponse | null => {
-  const { pathname } = req.nextUrl
-
-  if (req.method === 'HEAD' && !shouldHandleHeadInApplication(pathname)) {
-    return new NextResponse(null, {
-      status: 200,
-      headers: {
-        'Cache-Control': 'public, max-age=0, s-maxage=3600'
-      }
-    })
-  }
-
-  return null
 }
 
 // 限制登录访问的路由
@@ -132,15 +76,8 @@ const isTenantAdminRoute = createRouteMatcher([
  */
 // eslint-disable-next-line @typescript-eslint/require-await, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
 const noAuthMiddleware = async (req: NextRequest, ev: any) => {
-  const blockedResponse = getBlockedResponse(req)
-  if (blockedResponse) {
-    return blockedResponse
-  }
-
-  const headResponse = getHeadResponse(req)
-  if (headResponse && !isPotentialUuidRedirectPath(req.nextUrl.pathname)) {
-    return headResponse
-  }
+  const rejected = rejectProbe(req)
+  if (rejected) return rejected
 
   // 如果没有配置 Clerk 相关环境变量，返回一个默认响应或者继续处理请求
   if (BLOG['UUID_REDIRECT']) {
@@ -166,11 +103,6 @@ const noAuthMiddleware = async (req: NextRequest, ev: any) => {
       return NextResponse.redirect(redirectToUrl, 308)
     }
   }
-
-  if (headResponse) {
-    return headResponse
-  }
-
   return NextResponse.next()
 }
 /**
@@ -178,15 +110,8 @@ const noAuthMiddleware = async (req: NextRequest, ev: any) => {
  */
 const authMiddleware = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
   ? clerkMiddleware((auth, req) => {
-      const blockedResponse = getBlockedResponse(req)
-      if (blockedResponse) {
-        return blockedResponse
-      }
-
-      const headResponse = getHeadResponse(req)
-      if (headResponse) {
-        return headResponse
-      }
+      const rejected = rejectProbe(req)
+      if (rejected) return rejected
 
       const { userId } = auth()
       // 处理 /dashboard 路由的登录保护
