@@ -107,6 +107,8 @@ const LayoutBase = props => {
                 <>{children}</>
               )}
               <AdSlot type='native' />
+              {/* 为反代注入的备案信息保留两端共用的页脚，避免落入隐藏的移动端页脚。 */}
+              <footer className='text-center text-sm text-gray-500 dark:text-gray-400' />
               {/* 移动端页脚 - 显示在底部 */}
               <div className='md:hidden  z-30  '>
                 <Footer {...props} />
