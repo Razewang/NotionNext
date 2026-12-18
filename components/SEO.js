@@ -1,6 +1,6 @@
 import { siteConfig } from '@/lib/config'
 import { useGlobal } from '@/lib/global'
-import { getPwaConfig } from '@/lib/pwa'
+import { getPwaConfig, resolvePwaThemeColors } from '@/lib/pwa'
 import { createSiteUrl, normalizeSiteUrl } from '@/lib/sitemap-utils'
 import { isHttpLink, loadExternalResource } from '@/lib/utils'
 import Head from 'next/head'
@@ -22,7 +22,11 @@ const SEO = props => {
   let url = PATH?.length ? createSiteUrl(LINK, SUB_PATH) || LINK : LINK
   let image
   const router = useRouter()
-  const meta = getSEOMeta(props, router, useGlobal()?.locale)
+  const globalState = useGlobal() || {}
+  const isDarkMode = Boolean(globalState.isDarkMode)
+  const activeTheme = globalState.theme
+  const themeConfig = globalState.THEME_CONFIG
+  const meta = getSEOMeta(props, router, globalState.locale)
   const webFontUrl = siteConfig('FONT_URL')
   const hasWebFontUrl = Array.isArray(webFontUrl)
     ? webFontUrl.filter(Boolean).length > 0
@@ -68,6 +72,15 @@ const SEO = props => {
   const title = meta?.title || TITLE
   const description = meta?.description || `${siteInfo?.description}`
   const type = meta?.type === 'Post' ? 'article' : meta?.type || 'website'
+  const ENABLE_RSS = siteConfig('ENABLE_RSS')
+  // 订阅文件的绝对地址，与 lib/utils/rss.js 的静态输出路径保持一致
+  const rssSubPath = String(SUB_PATH || '')
+    .trim()
+    .replace(/^\/+|\/+$/g, '')
+  const rssUrl = createSiteUrl(
+    rssSubPath ? `${LINK}/${rssSubPath}` : LINK,
+    'rss/feed.xml'
+  )
   const language =
     router?.locale || siteConfig('LANG', 'zh-CN', NOTION_CONFIG)
   const lang = String(language).replace('-', '_') // Facebook OpenGraph 要 zh_CN 這樣的格式才抓得到語言
@@ -96,6 +109,18 @@ const SEO = props => {
   const pwaConfig = pwaEnabled
     ? getPwaConfig({ siteInfo, notionConfig: NOTION_CONFIG })
     : null
+  const chromeColors = resolvePwaThemeColors({
+    themeId: activeTheme,
+    notionConfig: NOTION_CONFIG,
+    themeConfig,
+    fallbackLight: pwaEnabled ? pwaConfig?.themeColor : '#ffffff',
+    fallbackDark: BACKGROUND_DARK
+  })
+  const metaThemeColor = isDarkMode
+    ? chromeColors.dark
+    : pwaEnabled
+      ? pwaConfig.themeColor
+      : chromeColors.light
 
   const COMMENT_WEBMENTION_ENABLE = siteConfig(
     'COMMENT_WEBMENTION_ENABLE',
@@ -129,20 +154,27 @@ const SEO = props => {
       <link rel='icon' href={favicon} />
       <link rel='apple-touch-icon' href={appleIcon} />
       <title>{title}</title>
+      <meta key='theme-color' name='theme-color' content={metaThemeColor} />
       <meta
-        name='theme-color'
-        content={pwaEnabled ? pwaConfig.themeColor : BACKGROUND_DARK}
+        key='color-scheme'
+        name='color-scheme'
+        content={isDarkMode ? 'dark' : 'light'}
       />
       <meta
+        key='viewport'
         name='viewport'
-        content='width=device-width, initial-scale=1.0, maximum-scale=5.0, minimum-scale=1.0'
+        content='width=device-width, initial-scale=1.0, maximum-scale=5.0, minimum-scale=1.0, viewport-fit=cover'
       />
       <meta name='robots' content='follow, index, max-snippet:-1, max-image-preview:large, max-video-preview:-1' />
       <meta charSet='UTF-8' />
       <meta name='format-detection' content='telephone=no' />
       <meta name='mobile-web-app-capable' content='yes' />
       <meta name='apple-mobile-web-app-capable' content='yes' />
-      <meta name='apple-mobile-web-app-status-bar-style' content='default' />
+      <meta
+        key='apple-mobile-web-app-status-bar-style'
+        name='apple-mobile-web-app-status-bar-style'
+        content={isDarkMode ? 'black' : 'default'}
+      />
       <meta name='apple-mobile-web-app-title' content={title} />
       {pwaEnabled && (
         <>
@@ -167,6 +199,15 @@ const SEO = props => {
 
       {/* 基础SEO元数据 */}
       <link rel='canonical' href={url} />
+      {/* RSS 自动发现：浏览器地址栏与阅读器依赖此声明 */}
+      {ENABLE_RSS && rssUrl && (
+        <link
+          rel='alternate'
+          type='application/rss+xml'
+          title={`${TITLE} RSS`}
+          href={rssUrl}
+        />
+      )}
       <meta name='keywords' content={keywords} />
       <meta name='description' content={description} />
       <meta name='author' content={AUTHOR} />
