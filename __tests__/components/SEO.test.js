@@ -5,13 +5,15 @@ jest.mock('@/lib/config', () => ({
   siteConfig: jest.fn()
 }))
 
+let mockGlobalState = {
+  locale: {
+    NAV: { ARCHIVE: 'Archive', SEARCH: 'Search', PAGE_NOT_FOUND: 'Not Found' },
+    COMMON: { CATEGORY: 'Category', TAGS: 'Tags' }
+  }
+}
+
 jest.mock('@/lib/global', () => ({
-  useGlobal: () => ({
-    locale: {
-      NAV: { ARCHIVE: 'Archive', SEARCH: 'Search', PAGE_NOT_FOUND: 'Not Found' },
-      COMMON: { CATEGORY: 'Category', TAGS: 'Tags' }
-    }
-  })
+  useGlobal: () => mockGlobalState
 }))
 
 const { siteConfig } = require('@/lib/config')
@@ -20,6 +22,7 @@ const baseSiteConfig = {
   AUTHOR: 'Example Author',
   BACKGROUND_DARK: '#ffffff',
   BLOG_FAVICON: '/favicon.ico',
+  ENABLE_RSS: true,
   FONT_URL: '',
   KEYWORDS: 'notion,next',
   LANG: 'en-US',
@@ -108,6 +111,43 @@ describe('SEO structured data', () => {
       name: 'Example Blog',
       url: 'https://example.com'
     })
+  })
+})
+
+describe('SEO RSS discovery', () => {
+  it('exposes an RSS alternate link for readers and browsers', () => {
+    const { container } = renderSeo('')
+    const rssLink = container.querySelector(
+      'link[rel="alternate"][type="application/rss+xml"]'
+    )
+
+    expect(rssLink).toBeInTheDocument()
+    expect(rssLink.getAttribute('href')).toBe(
+      'https://example.com/rss/feed.xml'
+    )
+  })
+
+  it('omits the alternate link when RSS is disabled', () => {
+    siteConfig.mockImplementation((key, defaultVal) => {
+      if (key === 'ENABLE_RSS') return false
+      return Object.prototype.hasOwnProperty.call(baseSiteConfig, key)
+        ? baseSiteConfig[key]
+        : defaultVal
+    })
+
+    const { container } = render(
+      <SEO
+        siteInfo={{
+          title: 'Example Blog',
+          description: 'Example description',
+          link: 'https://example.com'
+        }}
+      />
+    )
+
+    expect(
+      container.querySelector('link[type="application/rss+xml"]')
+    ).not.toBeInTheDocument()
   })
 })
 
@@ -214,5 +254,91 @@ describe('site icons', () => {
       'href',
       '/custom.png'
     )
+  })
+})
+
+describe('SEO PWA viewport and dynamic theme chrome', () => {
+  afterEach(() => {
+    mockGlobalState = {
+      locale: {
+        NAV: { ARCHIVE: 'Archive', SEARCH: 'Search', PAGE_NOT_FOUND: 'Not Found' },
+        COMMON: { CATEGORY: 'Category', TAGS: 'Tags' }
+      }
+    }
+  })
+
+  it('includes viewport-fit=cover and switches theme-color/color-scheme with isDarkMode', () => {
+    siteConfig.mockImplementation((key, defaultVal) => {
+      if (key === 'PWA_ENABLE') return true
+      if (key === 'PWA_THEME_COLOR') return ''
+      if (key === 'PWA_BACKGROUND_COLOR') return '#ffffff'
+      if (key === 'BACKGROUND_DARK') return '#0d0f11'
+      return Object.prototype.hasOwnProperty.call(baseSiteConfig, key)
+        ? baseSiteConfig[key]
+        : defaultVal
+    })
+
+    mockGlobalState = {
+      ...mockGlobalState,
+      isDarkMode: false,
+      theme: 'fuwari'
+    }
+
+    const { container, rerender } = render(
+      <SEO
+        siteInfo={{
+          title: 'Example Blog',
+          description: 'Example description',
+          icon: '/logo.png',
+          pageCover: '/cover.png',
+          link: 'https://example.com'
+        }}
+      />
+    )
+
+    expect(container.querySelector('meta[name="viewport"]')).toHaveAttribute(
+      'content',
+      expect.stringContaining('viewport-fit=cover')
+    )
+    expect(container.querySelector('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#ffffff'
+    )
+    expect(container.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
+      'content',
+      'light'
+    )
+    expect(
+      container.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+    ).toHaveAttribute('content', 'default')
+
+    mockGlobalState = {
+      ...mockGlobalState,
+      isDarkMode: true,
+      theme: 'fuwari'
+    }
+    rerender(
+      <SEO
+        siteInfo={{
+          title: 'Example Blog',
+          description: 'Example description',
+          icon: '/logo.png',
+          pageCover: '/cover.png',
+          link: 'https://example.com'
+        }}
+      />
+    )
+
+    expect(container.querySelector('meta[name="theme-color"]')).toHaveAttribute(
+      'content',
+      '#0d1117'
+    )
+    expect(container.querySelector('meta[name="color-scheme"]')).toHaveAttribute(
+      'content',
+      'dark'
+    )
+    expect(
+      container.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+    ).toHaveAttribute('content', 'black')
   })
 })
